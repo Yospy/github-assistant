@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from openai import OpenAI
 from sqlalchemy.orm import Session
 
-from prism_backend.metrics import calculate_summary_metrics
+from prism_backend.metrics import calculate_summary_metrics_for_range
 from prism_backend.models import WeeklyReport
 from prism_backend.settings import Settings
 
@@ -34,7 +34,7 @@ def generate_weekly_report(
     use_ai: bool = True,
 ) -> WeeklyReport:
     window_start, window_end = _weekly_window(end_date=end_date)
-    metrics = calculate_summary_metrics(session, settings.github_username, window_days=7)
+    metrics = calculate_summary_metrics_for_range(session, settings.github_username, window_start, window_end)
     metrics_payload = {
         "authored_pull_requests_opened": metrics.authored_pull_requests_opened,
         "authored_pull_requests_merged": metrics.authored_pull_requests_merged,

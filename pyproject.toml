@@ -13,8 +13,12 @@ dependencies = [
     "pydantic-settings>=2.8.1",
     "pyjwt[crypto]>=2.10.1",
     "sqlalchemy>=2.0.38",
+    "typer>=0.15.0",
     "uvicorn[standard]>=0.34.0",
 ]
+
+[project.scripts]
+prism = "prism_cli.main:main"
 
 [build-system]
 requires = ["setuptools>=80.0"]

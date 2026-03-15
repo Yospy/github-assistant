@@ -24,22 +24,29 @@ def _window_start(window_days: int) -> datetime:
     return datetime.now(UTC) - timedelta(days=window_days)
 
 
-def calculate_summary_metrics(session: Session, username: str, window_days: int) -> SummaryMetrics:
-    start = _window_start(window_days)
+def _within_range(column, start: datetime, end: datetime):
+    return column >= start, column <= end
+
+
+def calculate_summary_metrics_for_range(
+    session: Session,
+    username: str,
+    window_start: datetime,
+    window_end: datetime,
+) -> SummaryMetrics:
+    pr_bounds = _within_range(PullRequest.created_at, window_start, window_end)
+    review_bounds = _within_range(PullRequestReview.submitted_at, window_start, window_end)
+    issue_comment_bounds = _within_range(IssueComment.created_at, window_start, window_end)
 
     prs = session.scalars(
-        select(PullRequest).where(PullRequest.author_login == username, PullRequest.created_at >= start)
+        select(PullRequest).where(PullRequest.author_login == username, *pr_bounds)
     ).all()
     merged_prs = [pr for pr in prs if pr.merged and pr.merged_at is not None]
     reviews = session.scalars(
-        select(PullRequestReview).where(
-            PullRequestReview.author_login == username, PullRequestReview.submitted_at >= start
-        )
+        select(PullRequestReview).where(PullRequestReview.author_login == username, *review_bounds)
     ).all()
     issue_comments = session.scalars(
-        select(IssueComment).where(
-            IssueComment.author_login == username, IssueComment.created_at >= start
-        )
+        select(IssueComment).where(IssueComment.author_login == username, *issue_comment_bounds)
     ).all()
 
     repo_names = {
@@ -76,6 +83,11 @@ def calculate_summary_metrics(session: Session, username: str, window_days: int)
         average_pull_request_turnaround_hours=average_turnaround,
         review_to_authorship_ratio=review_ratio,
     )
+
+
+def calculate_summary_metrics(session: Session, username: str, window_days: int) -> SummaryMetrics:
+    window_end = datetime.now(UTC)
+    return calculate_summary_metrics_for_range(session, username, _window_start(window_days), window_end)
 
 
 def list_repository_summaries(session: Session, username: str, window_days: int) -> list[dict]:

@@ -52,7 +52,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("GITHUB_WEBHOOK_URL", "https://example.ngrok-free.app/webhooks/github")
     monkeypatch.setenv("GITHUB_API_URL", "https://api.github.com")
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_path}")
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "")
     monkeypatch.delenv("GITHUB_APP_INSTALLATION_ID", raising=False)
 
     get_settings.cache_clear()
@@ -65,4 +65,3 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     get_settings.cache_clear()
     reset_db_caches()
-

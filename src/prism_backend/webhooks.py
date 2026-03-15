@@ -214,22 +214,28 @@ def process_webhook(
         payload_json=payload,
     )
     session.add(delivery)
+    normalized = False
 
     try:
         if event_type == "pull_request" and repository is not None and payload.get("pull_request"):
             upsert_pull_request(session, repository, payload["pull_request"])
+            normalized = True
         elif event_type == "pull_request_review" and repository is not None and payload.get("review"):
             pr = upsert_pull_request(session, repository, payload["pull_request"])
             upsert_pull_request_review(session, repository, pr, payload["review"])
+            normalized = True
         elif event_type == "pull_request_review_comment" and repository is not None and payload.get("comment"):
             pr = upsert_pull_request(session, repository, payload["pull_request"])
             upsert_pull_request_review_comment(session, repository, pr, payload["comment"])
+            normalized = True
         elif event_type == "issues" and repository is not None and payload.get("issue"):
             upsert_issue(session, repository, payload["issue"])
+            normalized = True
         elif event_type == "issue_comment" and repository is not None and payload.get("issue"):
             issue = upsert_issue(session, repository, payload["issue"])
             upsert_issue_comment(session, repository, issue, payload["comment"])
-        delivery.normalized = True
+            normalized = True
+        delivery.normalized = normalized
     except Exception as exc:  # pragma: no cover - safeguarded by tests
         delivery.error_text = str(exc)
         delivery.normalized = False

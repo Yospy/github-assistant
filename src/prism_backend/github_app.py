@@ -12,13 +12,17 @@ from prism_backend.settings import Settings
 class GitHubAppClient:
     def __init__(self, settings: Settings):
         self.settings = settings
+        self._cached_installation_id: int | None = settings.github_app_installation_id
+        self._cached_installation_token: str | None = None
+        self._cached_installation_token_expires_at: datetime | None = None
+        self._token_refresh_buffer = timedelta(minutes=1)
 
     def _app_jwt(self) -> str:
         now = datetime.now(UTC)
         payload = {
             "iat": int((now - timedelta(seconds=60)).timestamp()),
             "exp": int((now + timedelta(minutes=9)).timestamp()),
-            "iss": self.settings.github_app_id,
+            "iss": str(self.settings.github_app_id),
         }
         private_key = self.settings.github_app_private_key_path.read_text(encoding="utf-8")
         return jwt.encode(payload, private_key, algorithm="RS256")
@@ -40,16 +44,25 @@ class GitHubAppClient:
         }
 
     def get_installation_id(self) -> int:
-        if self.settings.github_app_installation_id:
-            return self.settings.github_app_installation_id
+        if self._cached_installation_id is not None:
+            return self._cached_installation_id
         url = f"{self.settings.github_api_url}/users/{self.settings.github_username}/installation"
         with httpx.Client(timeout=30.0) as client:
             response = client.get(url, headers=self._app_headers())
             response.raise_for_status()
-            return int(response.json()["id"])
+            self._cached_installation_id = int(response.json()["id"])
+            return self._cached_installation_id
 
     def get_installation_access_token(self, installation_id: int | None = None) -> tuple[int, str]:
         resolved_installation_id = installation_id or self.get_installation_id()
+        now = datetime.now(UTC)
+        if (
+            self._cached_installation_token
+            and self._cached_installation_id == resolved_installation_id
+            and self._cached_installation_token_expires_at is not None
+            and self._cached_installation_token_expires_at > now + self._token_refresh_buffer
+        ):
+            return resolved_installation_id, self._cached_installation_token
         url = (
             f"{self.settings.github_api_url}/app/installations/"
             f"{resolved_installation_id}/access_tokens"
@@ -57,7 +70,16 @@ class GitHubAppClient:
         with httpx.Client(timeout=30.0) as client:
             response = client.post(url, headers=self._app_headers())
             response.raise_for_status()
-            return resolved_installation_id, response.json()["token"]
+            payload = response.json()
+            self._cached_installation_id = resolved_installation_id
+            self._cached_installation_token = payload["token"]
+            expires_at = payload.get("expires_at")
+            self._cached_installation_token_expires_at = (
+                datetime.fromisoformat(expires_at.replace("Z", "+00:00")).astimezone(UTC)
+                if expires_at
+                else now + timedelta(minutes=59)
+            )
+            return resolved_installation_id, self._cached_installation_token
 
     def list_installation_repositories(self) -> list[dict[str, Any]]:
         installation_id, token = self.get_installation_access_token()

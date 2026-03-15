@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import pytest
+
+from prism_backend.db import get_session_factory
 from prism_backend.github_app import GitHubAppClient
+from prism_backend.models import SyncRun
 
 
 def test_backfill_populates_data(client, monkeypatch):
@@ -103,3 +107,39 @@ def test_backfill_populates_data(client, monkeypatch):
     repo_response = client.get("/repos")
     assert repo_response.status_code == 200
     assert repo_response.json()[0]["full_name"] == "yashwadgave/prism"
+
+
+def test_backfill_marks_sync_run_failed_on_error(client, monkeypatch):
+    monkeypatch.setattr(GitHubAppClient, "list_installation_repositories", lambda self: [])
+    monkeypatch.setattr(GitHubAppClient, "get_installation_id", lambda self: 999)
+
+    def raise_on_pulls(self, repo_full_name):
+        raise RuntimeError("github api unavailable")
+
+    monkeypatch.setattr(GitHubAppClient, "list_pull_requests", raise_on_pulls)
+    monkeypatch.setattr(
+        GitHubAppClient,
+        "list_installation_repositories",
+        lambda self: [
+            {
+                "id": 42,
+                "name": "prism",
+                "full_name": "yashwadgave/prism",
+                "private": True,
+                "html_url": "https://github.com/yashwadgave/prism",
+                "default_branch": "main",
+                "updated_at": "2026-03-14T10:00:00Z",
+                "owner": {"login": "yashwadgave"},
+            }
+        ],
+    )
+
+    with pytest.raises(RuntimeError, match="github api unavailable"):
+        client.post("/sync/backfill", json={"lookback_days": 30})
+
+    with get_session_factory()() as session:
+        sync_run = session.query(SyncRun).order_by(SyncRun.id.desc()).first()
+        assert sync_run is not None
+        assert sync_run.status == "failed"
+        assert sync_run.finished_at is not None
+        assert sync_run.details_json["error"] == "github api unavailable"
