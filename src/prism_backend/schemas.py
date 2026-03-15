@@ -72,3 +72,20 @@ class WeeklyReportResponse(BaseModel):
     narrative: str | None
     model_name: str | None
     created_at: datetime
+
+
+class ChatQuestionRequest(BaseModel):
+    question: str
+    window_days: int = 7
+
+
+class ChatEvidenceItem(BaseModel):
+    category: str
+    label: str
+    value: str
+
+
+class ChatAnswerResponse(BaseModel):
+    answer: str
+    evidence: list[ChatEvidenceItem]
+    model_name: str | None

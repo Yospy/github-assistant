@@ -12,9 +12,12 @@ from prism_backend.db import get_session, init_db
 from prism_backend.metrics import calculate_summary_metrics, list_pull_request_summaries, list_repository_summaries
 from prism_backend.models import WeeklyReport
 from prism_backend.reports import generate_weekly_report
+from prism_backend.chat import answer_question
 from prism_backend.schemas import (
     BackfillRequest,
     BackfillResponse,
+    ChatAnswerResponse,
+    ChatQuestionRequest,
     HealthResponse,
     PullRequestSummary,
     RepositorySummary,
@@ -153,3 +156,12 @@ def weekly_reports(
         select(WeeklyReport).order_by(WeeklyReport.created_at.desc()).limit(limit)
     ).all()
     return [_to_weekly_report_response(report) for report in reports]
+
+
+@app.post("/chat/ask", response_model=ChatAnswerResponse)
+def chat_ask(
+    request: ChatQuestionRequest,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> ChatAnswerResponse:
+    return answer_question(session, settings, request.question, request.window_days)
